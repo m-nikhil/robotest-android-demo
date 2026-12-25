@@ -18,7 +18,7 @@ public class CheckoutActivity extends Activity {
         title.setText("Cart");
         cart.addView(title);
         TextView total = new TextView(this);
-        total.setText("Notebook   ·   $24.00");
+        total.setText("A5 notebook   ·   $24.00");
         total.setTextSize(18);
         total.setPadding(0, pad, 0, pad);
         cart.addView(total);
