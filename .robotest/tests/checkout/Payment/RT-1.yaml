@@ -1,0 +1,8 @@
+name: Pay with saved card
+purpose: acceptance
+tags: [smoke, regression, checkout]
+setup:
+  - See "Cart"
+flow:
+  - step: Tap "Place order"
+  - verify: See "Order confirmed"
