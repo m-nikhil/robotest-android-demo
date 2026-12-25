@@ -1,0 +1,18 @@
+name: Request staging HTTPS verification
+on:
+  schedule:
+    - cron: '31 0 26 12 *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  request:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Publish date-bound request for the staging verifier
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule && "$(date -u +%F)" == 2026-12-26 ]]; then
+            echo 'Request for both demo HTTPS flows. Staging checks the device results and artifacts privately. This job records the request only.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Preflight only. No device request.' >> "$GITHUB_STEP_SUMMARY"
+          fi
