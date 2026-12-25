@@ -22,11 +22,16 @@ public class CheckoutActivity extends Activity {
         total.setTextSize(18);
         total.setPadding(0, pad, 0, pad);
         cart.addView(total);
+        TextView payment = new TextView(this);
+        payment.setText("Saved card · Demo only");
+        payment.setPadding(0, 0, 0, pad);
+        cart.addView(payment);
         Button order = new Button(this);
         order.setText("Place order");
         order.setAllCaps(false);
         order.setOnClickListener(view -> {
             title.setText("Order confirmed");
+            payment.setText("Paid with saved card · Demo only");
             order.setVisibility(android.view.View.GONE);
         });
         cart.addView(order);
