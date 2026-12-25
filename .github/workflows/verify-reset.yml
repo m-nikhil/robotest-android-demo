@@ -1,0 +1,51 @@
+name: Robotest post-reset verification
+on:
+  schedule:
+    - cron: '11 0 26 12 *'
+  workflow_dispatch:
+permissions:
+  actions: write
+  pull-requests: read
+concurrency: robotest-post-reset
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: '3'
+      SHA: 'c21d4e39ea9e236e652ab4e6cfc1cad219f4ec5c'
+      RUN: '51749799895'
+      BASE: 'main'
+    steps:
+      - name: Check PR and original run, then retry once on December 26 UTC
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          run="$repo/actions/runs/$RUN"
+          link="https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN"
+          echo "[PR #$PR](https://github.com/$GITHUB_REPOSITORY/pull/$PR) · $SHA · [Robotest job and report]($link)" >> "$GITHUB_STEP_SUMMARY"
+          gh api "$repo/pulls/$PR" | jq -e --arg sha "$SHA" --arg base "$BASE" --arg repo "$GITHUB_REPOSITORY" '
+            .state=="open" and .head.sha==$sha and .head.repo.full_name==$repo and .base.ref==$base'
+          gh api "$run" | jq -e --arg sha "$SHA" --argjson pr "$PR" '
+            .event=="pull_request" and .path==".github/workflows/android.yml" and .head_sha==$sha and
+            any(.pull_requests[]; .number==$pr) and .run_attempt==2 and .conclusion=="failure"'
+          if [[ "$GITHUB_EVENT_NAME" != schedule || "$(date -u +%F)" != 2026-12-26 ]]; then
+            echo "Preflight only. No dispatch." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh api --method POST "$run/rerun-failed-jobs"
+          for i in {1..60}; do
+            sleep 15
+            state=$(gh api "$run" --jq '[.run_attempt,.status,.conclusion] | @tsv')
+            read -r attempt status result <<< "$state"
+            if [[ "$attempt" == 3 && "$status" == completed ]]; then
+              echo "[Attempt 3]($link/attempts/3) · $result" >> "$GITHUB_STEP_SUMMARY"
+              [[ "$result" == success ]] || exit 1
+              gh api "$run/attempts/3/jobs" | jq -e 'any(.jobs[].steps[]; .name=="Submit verified APK to Robotest" and .conclusion=="success")'
+              exit 0
+            fi
+          done
+          echo "::error::No confirmed verdict within 15 minutes"
+          exit 1
