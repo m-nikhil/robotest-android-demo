@@ -6,8 +6,10 @@ on:
     branches: [main]
 permissions:
   contents: read
+  id-token: write
 jobs:
   build:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -28,3 +30,13 @@ jobs:
           name: checkout
           path: checkout.apk
           retention-days: 3
+
+      - name: Submit verified APK to Robotest
+        run: node .github/robotest.mjs
+        env:
+          MOBILE_QA_ENDPOINT: https://robotest.productbuild.com
+          MOBILE_QA_PROJECT: checkout
+          MOBILE_QA_PLATFORM: android
+          MOBILE_QA_BUILD_PATH: checkout.apk
+          ROBOTEST_APP: com.example.shop
+          ROBOTEST_HEAD: ${{ github.event.pull_request.head.sha }}
