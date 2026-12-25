@@ -21,6 +21,8 @@ async function submit(fields){
   if(!result.ok)throw Error('Robotest build submission failed ('+result.status+')');
   return result.json();
 }
+const wait=Number(env.MOBILE_QA_WAIT_MINUTES??7);
+if(!Number.isInteger(wait)||wait<0||wait>120)throw Error('wait-minutes must be between 0 and 120.');
 const meta=await stat(file);
 if(!meta.isFile()||meta.size<1||meta.size>1024**3)throw Error('Choose a build up to 1 GiB.');
 const hash=createHash('sha256');
@@ -35,7 +37,21 @@ if(!upload.complete){
   if(result.run){
     await appendFile(env.GITHUB_OUTPUT,'run-id='+result.run+'\nrun-url='+result.url+'\n');
     await appendFile(env.GITHUB_STEP_SUMMARY,'[View Robotest run]('+result.url+')\n');
-    console.log('Robotest run '+result.url);
+    const deadline=Date.now()+wait*60000;
+    let state;
+    do{
+      state=await submit({id:upload.id,poll:result.run});
+      if(!wait||!['queued','running'].includes(state.status))break;
+      if(Date.now()>=deadline){state={status:'timeout'};break}
+      await new Promise(resolve=>setTimeout(resolve,Math.min(10000,deadline-Date.now())));
+    }while(true);
+    const link=Number.isInteger(state.step)?result.url+'#step-'+state.step:result.url;
+    await appendFile(env.GITHUB_OUTPUT,'run-status='+state.status+'\n');
+    await appendFile(env.GITHUB_STEP_SUMMARY,'Robotest **'+state.status+'** · [Evidence]('+link+') · [Selection and suggested tests]('+result.url+'/trigger)\n');
+    if(state.status!=='passed'&&(wait||!['queued','running'].includes(state.status)))
+      throw Error('Robotest '+state.status+' · '+link);
+  }else if(env.GITHUB_EVENT_NAME==='pull_request'){
+    throw Error('Robotest did not return a PR run.');
   }
 }
 await appendFile(env.GITHUB_OUTPUT,'build-id='+upload.id+'\n');

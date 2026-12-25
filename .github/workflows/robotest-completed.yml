@@ -1,0 +1,32 @@
+name: Confirm Robotest push
+on:
+  workflow_run:
+    workflows: ["Android demo APK"]
+    types: [completed]
+permissions:
+  id-token: write
+jobs:
+  confirm:
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirm the completed push using GitHub identity
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const {workflow_run:r}=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH));
+          const endpoint='https://robotest.productbuild.com/builds/ci';
+          const body=JSON.stringify({completion:{id:r.id,run_attempt:r.run_attempt,head_sha:r.head_sha,
+            path:r.path,head_branch:r.head_branch,event:r.event,conclusion:r.conclusion,status:r.status,
+            updated_at:r.updated_at,repository:{id:r.repository.id,full_name:r.repository.full_name}}});
+          const url=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+          url.searchParams.set('audience',endpoint+'/'+createHash('sha256').update(body).digest('hex'));
+          const grant=await fetch(url,{headers:{authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN},redirect:'error'});
+          if(!grant.ok)throw Error('No GitHub identity');
+          const res=await fetch(endpoint,{method:'POST',body,redirect:'error',headers:{authorization:'Bearer '+(await grant.json()).value,'content-type':'application/json'}});
+          if(!res.ok)throw Error('Completion rejected '+res.status);
+          console.log('Verified push',r.head_sha,r.conclusion);
+          JS
